@@ -1,0 +1,151 @@
+# Platform configuration for the Ansible Playbook Agent
+# This file defines known platforms, their Galaxy collections, and documentation sources
+
+platforms:
+  hashicorp_vault:
+    name: HashiCorp Vault
+    collections:
+      - community.hashi_vault
+    doc_sources:
+      - type: html
+        url: https://developer.hashicorp.com/vault/api-docs
+      - type: openapi
+        url: https://github.com/hashicorp/vault/blob/main/openapi.json
+    common_domains:
+      - pki
+      - kv
+      - secrets
+      - auth
+
+  aws:
+    name: Amazon Web Services
+    collections:
+      - amazon.aws
+      - community.aws
+    doc_sources:
+      - type: openapi
+        url: https://api.apis.guru/v2/specs/amazonaws.com/ec2/2016-11-15/openapi.yaml
+    common_domains:
+      - compute
+      - storage
+      - networking
+      - database
+
+  azure:
+    name: Microsoft Azure
+    collections:
+      - azure.azcollection
+    doc_sources:
+      - type: openapi
+        url: https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/compute/resource-manager/Microsoft.Compute/stable/2021-03-01/compute.json
+    common_domains:
+      - compute
+      - storage
+      - networking
+
+  gcp:
+    name: Google Cloud Platform
+    collections:
+      - google.cloud
+    doc_sources:
+      - type: openapi
+        url: https://compute.googleapis.com/$discovery/rest?version=v1
+    common_domains:
+      - compute
+      - storage
+      - networking
+
+  kubernetes:
+    name: Kubernetes
+    collections:
+      - kubernetes.core
+      - community.kubernetes
+    doc_sources:
+      - type: openapi
+        url: https://raw.githubusercontent.com/kubernetes/kubernetes/master/api/openapi-spec/swagger.json
+    common_domains:
+      - orchestration
+      - deployment
+      - networking
+
+  vmware:
+    name: VMware vSphere
+    collections:
+      - community.vmware
+      - vmware.vmware_rest
+    doc_sources:
+      - type: html
+        url: https://developer.vmware.com/apis
+    common_domains:
+      - virtualization
+      - compute
+
+  docker:
+    name: Docker
+    collections:
+      - community.docker
+    doc_sources:
+      - type: openapi
+        url: https://docs.docker.com/engine/api/v1.41.yaml
+    common_domains:
+      - containers
+      - orchestration
+
+  postgresql:
+    name: PostgreSQL
+    collections:
+      - community.postgresql
+    doc_sources:
+      - type: html
+        url: https://www.postgresql.org/docs/current/
+    common_domains:
+      - database
+      - replication
+
+  mysql:
+    name: MySQL
+    collections:
+      - community.mysql
+    doc_sources:
+      - type: html
+        url: https://dev.mysql.com/doc/
+    common_domains:
+      - database
+      - replication
+
+  mongodb:
+    name: MongoDB
+    collections:
+      - community.mongodb
+    doc_sources:
+      - type: html
+        url: https://docs.mongodb.com/manual/
+    common_domains:
+      - database
+      - sharding
+
+# Action patterns
+actions:
+  discover:
+    synonyms: [find, list, show, search, enumerate]
+    typical_modules: [uri, command, shell]
+
+  configure:
+    synonyms: [setup, set, update, modify, change]
+    typical_modules: [template, lineinfile, copy]
+
+  deploy:
+    synonyms: [install, create, provision, launch]
+    typical_modules: [package, yum, apt, docker_container]
+
+  delete:
+    synonyms: [remove, destroy, cleanup, purge]
+    typical_modules: [file, command]
+
+  backup:
+    synonyms: [snapshot, archive, export]
+    typical_modules: [archive, copy, synchronize]
+
+  monitor:
+    synonyms: [check, watch, observe, track]
+    typical_modules: [uri, wait_for, assert]

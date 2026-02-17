@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(/opt/playbook-agent/PROJECT_STRUCTURE.txt:*)",
+      "Bash(python3 -m src.cli generate:*)"
+    ]
+  }
+}
