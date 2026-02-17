@@ -59,32 +59,44 @@ def generate(
             agent.visualize("agent_graph.png")
 
         # Generate playbook
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            console=console,
-        ) as progress:
-            task = progress.add_task("Generating playbook...", total=None)
+        # Stream mode shows all steps
+        console.print("\n[bold cyan]Execution Steps:[/bold cyan]\n")
 
-            if stream:
-                console.print("\n[bold yellow]Streaming intermediate steps:[/bold yellow]\n")
-                states = agent.generate(query, stream=True)
+        states = agent.generate(query, stream=True)
 
-                for state_update in states:
-                    for node_name, node_state in state_update.items():
-                        console.print(f"[cyan]→ {node_name}[/cyan]")
-                        if "messages" in node_state and node_state["messages"]:
-                            for msg in node_state["messages"]:
-                                if hasattr(msg, "content"):
-                                    console.print(f"  {msg.content[:200]}...")
+        step_num = 0
+        for state_update in states:
+            for node_name, node_state in state_update.items():
+                step_num += 1
 
-                # Get final playbook from last state
-                last_state = states[-1] if states else {}
-                playbook = list(last_state.values())[0].get("final_playbook", "") if last_state else ""
-            else:
-                playbook = agent.generate(query)
+                # Print step header
+                console.print(f"[bold green]{step_num}. {node_name}[/bold green]")
 
-            progress.update(task, completed=True)
+                # Print current node info
+                if "current_node" in node_state:
+                    console.print(f"   [dim]Current: {node_state['current_node']}[/dim]")
+
+                # Print route if available
+                if "route" in node_state and node_state["route"]:
+                    console.print(f"   [yellow]Route: {node_state['route']}[/yellow]")
+
+                # Print intent if parsed
+                if "intent" in node_state and node_state["intent"]:
+                    intent = node_state["intent"]
+                    console.print(f"   [blue]Action: {intent.action}, Platform: {intent.platform}[/blue]")
+
+                # Print messages
+                if "messages" in node_state and node_state["messages"]:
+                    for msg in node_state["messages"]:
+                        if hasattr(msg, "content"):
+                            content = msg.content[:150] + "..." if len(msg.content) > 150 else msg.content
+                            console.print(f"   [dim]{content}[/dim]")
+
+                console.print()
+
+        # Get final playbook from last state
+        last_state = states[-1] if states else {}
+        playbook = list(last_state.values())[0].get("final_playbook", "") if last_state else ""
 
         # Display result
         console.print("\n[bold green]✓ Playbook generated successfully![/bold green]\n")

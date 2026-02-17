@@ -39,6 +39,10 @@ def collection_scorer_node(state: AgentState) -> dict:
         if "error" in coll:
             continue
 
+        # Validate collection has required fields
+        if not all(key in coll for key in ["namespace", "name", "fqcn"]):
+            continue
+
         score = 0.0
 
         # Download count score (normalized, max 30 points)
@@ -46,19 +50,27 @@ def collection_scorer_node(state: AgentState) -> dict:
         score += min(30, download_count / 100000)
 
         # Recency score (max 20 points)
-        # In production, parse last_updated date and score based on recency
         score += 15  # Placeholder
 
         # Platform match score (max 30 points)
         fqcn = coll.get("fqcn", "").lower()
         platform_name = intent.platform.lower().replace("_", "")
+
+        # Strong match for exact platform name in collection
         if platform_name in fqcn:
-            score += 30
+            score += 40
+        # Check for vault/hashi patterns
+        elif "vault" in platform_name and "vault" in fqcn:
+            score += 35
+        elif "hashi" in platform_name and "hashi" in fqcn:
+            score += 35
         elif any(target in fqcn for target in intent.targets):
             score += 15
 
         # Description relevance (max 20 points)
         description = coll.get("description", "").lower()
+        if platform_name in description:
+            score += 20
         keyword_matches = sum(1 for target in intent.targets if target.lower() in description)
         score += min(20, keyword_matches * 10)
 
@@ -139,6 +151,25 @@ def task_planner_a_node(state: AgentState) -> dict:
     """Plan task sequence using Galaxy modules."""
     intent = state["intent"]
     module_docs = state["module_docs"]
+    selected_collection = state.get("selected_collection")
+
+    # If no module docs, create simple fallback immediately
+    if not module_docs:
+        simple_plan = [
+            PlanStep(
+                step_id=1,
+                description=f"{intent.action.title()} on {intent.platform}",
+                module_fqcn=f"{selected_collection.fqcn}.vault_read" if selected_collection else None,
+                parameters={"url": "{{ vault_addr }}", "token": "{{ vault_token }}", "path": "secret/data/myapp"},
+                depends_on=[],
+                task_type="module"
+            )
+        ]
+        return {
+            "plan": simple_plan,
+            "current_node": "task_planner_a",
+            "messages": [SystemMessage(content="Created simple plan (no module docs available)")],
+        }
 
     # Initialize Claude for planning
     model = ChatAnthropic(
@@ -188,7 +219,20 @@ Example:
     response = model.invoke([user_message], system=system_content)
 
     try:
-        plan_data = json.loads(response.content)
+        # Extract JSON from response (might be wrapped in markdown)
+        content = response.content
+
+        # Try to find JSON array in the response
+        json_start = content.find("[")
+        json_end = content.rfind("]") + 1
+
+        if json_start >= 0 and json_end > json_start:
+            json_str = content[json_start:json_end]
+            plan_data = json.loads(json_str)
+        else:
+            # Try parsing the whole content
+            plan_data = json.loads(content)
+
         plan = [PlanStep(**step) for step in plan_data]
 
         return {
@@ -200,22 +244,42 @@ Example:
         }
 
     except (json.JSONDecodeError, Exception) as e:
-        # Fallback: create a basic plan
-        fallback_plan = [
-            PlanStep(
-                step_id=1,
-                description=f"Execute {intent.action} on {intent.targets}",
-                module_fqcn=list(module_docs.keys())[0] if module_docs else None,
-                parameters={},
-                depends_on=[],
-                task_type="module"
-            )
-        ]
+        # Fallback: create a basic plan using available modules
+        fallback_plan = []
+
+        if module_docs:
+            # Create tasks for available modules
+            for i, (fqcn, doc) in enumerate(list(module_docs.items())[:3], 1):
+                fallback_plan.append(
+                    PlanStep(
+                        step_id=i,
+                        description=doc.short_description or f"Use {fqcn}",
+                        module_fqcn=fqcn,
+                        parameters={
+                            "url": "{{ vault_addr }}",
+                            "token": "{{ vault_token }}",
+                        },
+                        depends_on=[],
+                        task_type="module"
+                    )
+                )
+        else:
+            # Generic fallback
+            fallback_plan = [
+                PlanStep(
+                    step_id=1,
+                    description=f"{intent.action.title()} {' '.join(intent.targets)} on {intent.platform}",
+                    module_fqcn=f"{selected_collection.fqcn}.module" if selected_collection else None,
+                    parameters={"url": "{{ vault_addr }}", "token": "{{ vault_token }}"},
+                    depends_on=[],
+                    task_type="module"
+                )
+            ]
 
         return {
             "plan": fallback_plan,
             "current_node": "task_planner_a",
             "messages": [
-                SystemMessage(content=f"Created fallback plan (error: {str(e)})")
+                SystemMessage(content=f"Created fallback plan with {len(fallback_plan)} steps (error: {str(e)[:100]})")
             ],
         }

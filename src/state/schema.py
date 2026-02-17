@@ -95,6 +95,7 @@ class AgentState(TypedDict):
     # Final output
     final_playbook: str | None
     approved: bool
+    user_feedback: str | None
 
     # Collection download and analysis
     collection_path: str | None

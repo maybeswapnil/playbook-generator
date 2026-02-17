@@ -13,8 +13,25 @@ def playbook_generator_node(state: AgentState) -> dict:
     """
     intent = state["intent"]
     task_blocks = state["task_blocks"]
+    plan = state.get("plan", [])
     selected_collection = state.get("selected_collection")
     route = state.get("route", "docs")
+
+    # If no task_blocks but have plan (Galaxy path), convert plan to task_blocks
+    if not task_blocks and plan:
+        task_blocks = []
+        for step in plan:
+            task = f"""- name: {step.description}
+  {step.module_fqcn}:
+"""
+            for key, value in step.parameters.items():
+                if isinstance(value, str):
+                    task += f"    {key}: '{value}'\n"
+                else:
+                    task += f"    {key}: {value}\n"
+
+            task += f"  register: step_{step.step_id}_result\n"
+            task_blocks.append(task)
 
     # Build playbook header
     playbook_name = f"{intent.action.title()} {' '.join(intent.targets).title()} on {intent.platform.replace('_', ' ').title()}"
@@ -178,16 +195,7 @@ def should_retry_generation(state: AgentState) -> str:
 
 def human_review_gate_node(state: AgentState) -> dict:
     """
-    Human-in-the-loop approval gate.
-
-    In a real implementation, this would:
-    1. Display the playbook in a UI
-    2. Show validation results
-    3. Wait for user approval/rejection
-    4. Return feedback if rejected
-
-    For this implementation, we'll auto-approve if validation passed,
-    or flag for manual review if there are issues.
+    Human-in-the-loop approval gate with interactive prompt.
     """
     playbook_draft = state["playbook_draft"]
     lint_errors = state.get("lint_errors", [])
@@ -209,36 +217,68 @@ def human_review_gate_node(state: AgentState) -> dict:
     # Check if there are issues
     has_issues = bool(lint_errors or security_issues)
 
+    # Always ask for human approval when in interactive mode
+    from rich.console import Console
+    from rich.panel import Panel
+    from rich.prompt import Confirm
+
+    console = Console()
+
+    console.print("\n" + "="*80)
+    console.print("[bold yellow]HUMAN REVIEW REQUIRED[/bold yellow]")
+    console.print("="*80 + "\n")
+
+    # Show validation results
+    if lint_errors:
+        console.print(f"[red]⚠ {len(lint_errors)} Lint Errors:[/red]")
+        for error in lint_errors[:5]:
+            console.print(f"  • {error}")
+        console.print()
+
+    if security_issues:
+        console.print(f"[yellow]⚠ {len(security_issues)} Security Issues:[/yellow]")
+        for issue in security_issues[:5]:
+            console.print(f"  • {issue}")
+        console.print()
+
     if not has_issues:
-        # Auto-approve if no issues
+        console.print("[green]✓ No validation issues found[/green]\n")
+
+    # Show playbook preview
+    console.print(Panel(
+        playbook_draft[:500] + "\n..." if len(playbook_draft) > 500 else playbook_draft,
+        title="Playbook Preview",
+        border_style="cyan"
+    ))
+
+    # Ask for approval
+    console.print()
+    approved = Confirm.ask(
+        "[bold]Do you approve this playbook?[/bold]",
+        default=True if not has_issues else False
+    )
+
+    if approved:
         return {
             "final_playbook": playbook_draft,
             "approved": True,
             "current_node": "human_review_gate",
             "messages": [
-                SystemMessage(content="✓ Playbook approved (no issues found)")
+                SystemMessage(content="✓ Playbook approved by user")
             ],
         }
     else:
-        # Flag for human review
-        review_message = "⚠ Playbook requires human review:\n\n"
+        console.print("\n[yellow]Playbook rejected. Please provide feedback:[/yellow]")
+        from rich.prompt import Prompt
+        feedback = Prompt.ask("What changes are needed?")
 
-        if lint_errors:
-            review_message += f"- {len(lint_errors)} lint errors\n"
-
-        if security_issues:
-            review_message += f"- {len(security_issues)} security issues\n"
-
-        review_message += "\nPlaybook will be marked for manual review."
-
-        # In a production system, this would pause execution and wait for user input
-        # For now, we'll approve with warnings
         return {
-            "final_playbook": playbook_draft,
-            "approved": True,  # Would be False in real implementation until user approves
+            "final_playbook": None,
+            "approved": False,
+            "user_feedback": feedback,
             "current_node": "human_review_gate",
             "messages": [
-                SystemMessage(content=review_message)
+                SystemMessage(content=f"✗ Playbook rejected. Feedback: {feedback}")
             ],
         }
 

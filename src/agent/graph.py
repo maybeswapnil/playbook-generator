@@ -179,6 +179,7 @@ class AnsiblePlaybookAgent:
             "retry_count": 0,
             "final_playbook": None,
             "approved": False,
+            "user_feedback": None,
             "workflow_start_time": datetime.now().isoformat(),
             "current_node": None,
         }

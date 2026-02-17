@@ -51,16 +51,63 @@ def generate(
     try:
         agent = EnhancedAnsiblePlaybookAgent()
 
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            console=console,
-        ) as progress:
-            task = progress.add_task("Generating playbook package...", total=None)
+        # Show execution steps
+        console.print("\n[bold cyan]Execution Steps:[/bold cyan]\n")
 
-            result = agent.generate(query)
+        states = agent.generate(query, stream=True)
 
-            progress.update(task, completed=True)
+        step_num = 0
+        for state_update in states:
+            for node_name, node_state in state_update.items():
+                step_num += 1
+
+                # Print step
+                console.print(f"[bold green]Step {step_num}: {node_name}[/bold green]")
+
+                # Show key info
+                if "current_node" in node_state:
+                    console.print(f"  [dim]→ {node_state['current_node']}[/dim]")
+
+                if "route" in node_state and node_state["route"]:
+                    console.print(f"  [yellow]Route: {node_state['route']}[/yellow]")
+
+                if "intent" in node_state and node_state["intent"]:
+                    intent = node_state["intent"]
+                    console.print(f"  [blue]{intent.action} on {intent.platform}[/blue]")
+
+                if "selected_collection" in node_state and node_state["selected_collection"]:
+                    coll = node_state["selected_collection"]
+                    console.print(f"  [magenta]Collection: {coll.fqcn}[/magenta]")
+
+                if "collection_modules" in node_state and node_state["collection_modules"]:
+                    modules = node_state["collection_modules"]
+                    console.print(f"  [cyan]Downloaded {len(modules)} modules[/cyan]")
+
+                if "plan" in node_state and node_state["plan"]:
+                    console.print(f"  [green]Plan: {len(node_state['plan'])} steps[/green]")
+
+                # Print messages
+                if "messages" in node_state and node_state["messages"]:
+                    for msg in node_state["messages"]:
+                        if hasattr(msg, "content"):
+                            content = msg.content[:120] + "..." if len(msg.content) > 120 else msg.content
+                            console.print(f"  [dim]• {content}[/dim]")
+
+                console.print()
+
+        # Extract result from final state
+        last_state = states[-1] if states else {}
+        final_node_state = list(last_state.values())[0] if last_state else {}
+
+        result = {
+            "playbook": final_node_state.get("final_playbook"),
+            "wrapper": final_node_state.get("wrapper_playbook"),
+            "test_script": final_node_state.get("test_script"),
+            "gcm_config": final_node_state.get("gcm_config"),
+            "ui_config": final_node_state.get("ui_config"),
+            "archive": final_node_state.get("archive"),
+            "test_result": final_node_state.get("test_result"),
+        }
 
         # Save all artifacts
         console.print("\n[bold green]✓ Generation complete![/bold green]\n")

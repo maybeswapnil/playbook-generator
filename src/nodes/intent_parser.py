@@ -77,15 +77,19 @@ Output: {
 
         # Simple keyword extraction
         action = "unknown"
-        if any(word in query_lower for word in ["discover", "find", "list", "show"]):
+        if any(word in query_lower for word in ["discover", "find", "list", "show", "get", "retrieve"]):
             action = "discover"
-        elif any(word in query_lower for word in ["configure", "setup", "set"]):
+        elif any(word in query_lower for word in ["configure", "setup", "set", "integrate", "integration"]):
             action = "configure"
-        elif any(word in query_lower for word in ["deploy", "install", "create"]):
+        elif any(word in query_lower for word in ["deploy", "install", "create", "provision"]):
             action = "deploy"
+        elif any(word in query_lower for word in ["update", "upgrade", "patch"]):
+            action = "update"
+        elif any(word in query_lower for word in ["backup", "snapshot"]):
+            action = "backup"
 
         platform = "unknown"
-        if "vault" in query_lower:
+        if "vault" in query_lower or "hashicorp" in query_lower:
             platform = "hashicorp_vault"
         elif "aws" in query_lower or "amazon" in query_lower:
             platform = "aws"
@@ -93,6 +97,10 @@ Output: {
             platform = "azure"
         elif "kubernetes" in query_lower or "k8s" in query_lower:
             platform = "kubernetes"
+        elif "postgresql" in query_lower or "postgres" in query_lower:
+            platform = "postgresql"
+        elif "mysql" in query_lower:
+            platform = "mysql"
 
         intent = Intent(
             action=action,
